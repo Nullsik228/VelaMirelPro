@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           curl -fsSL "$PATCH_URL" -o /tmp/patch.tar.gz
           tar -xzf /tmp/patch.tar.gz -C .
-          rm -f .github/workflows/apply-vela-110.yml
+          git checkout HEAD -- .github/workflows/release-apk.yml .github/workflows/apply-vela-110.yml
           git config user.name "VelaMirelPro Bot"
           git config user.email "actions@users.noreply.github.com"
           git add -A
