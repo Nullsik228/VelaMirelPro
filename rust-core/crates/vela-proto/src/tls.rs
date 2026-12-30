@@ -3,9 +3,75 @@
 
 const FAKE_SNI_POOL: &[&str] = &["mail.ru", "max.ru", "www.google.com", "vk.com", "ya.ru"];
 
+/// Upper bound of user decoy domains active at once.
+const MAX_USER_FAKE_SNIS: usize = 16;
+/// Lifetime cap on distinct interned domains, so repeated edits cannot grow memory without bound.
+const MAX_INTERNED_SNIS: usize = 256;
+
+static USER_FAKE_SNIS: std::sync::RwLock<Vec<&'static str>> = std::sync::RwLock::new(Vec::new());
+static INTERNED_SNIS: std::sync::Mutex<std::collections::BTreeSet<&'static str>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+fn is_valid_decoy_host(host: &str) -> bool {
+    host.len() <= 253
+        && host.contains('.')
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
+fn intern_sni(host: String) -> Option<&'static str> {
+    let mut set = INTERNED_SNIS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&known) = set.get(host.as_str()) {
+        return Some(known);
+    }
+    if set.len() >= MAX_INTERNED_SNIS {
+        return None;
+    }
+    let leaked: &'static str = Box::leak(host.into_boxed_str());
+    set.insert(leaked);
+    Some(leaked)
+}
+
+/// Replaces the built-in decoy pool with a comma-separated user list (empty restores defaults).
+/// Invalid entries are skipped. Returns the number of active user domains.
+pub fn set_user_fake_snis(csv: &str) -> usize {
+    let mut list: Vec<&'static str> = Vec::new();
+    for raw in csv.split(',') {
+        if list.len() >= MAX_USER_FAKE_SNIS {
+            break;
+        }
+        let host = raw.trim().trim_end_matches('.').to_ascii_lowercase();
+        if !is_valid_decoy_host(&host) {
+            continue;
+        }
+        if let Some(h) = intern_sni(host)
+            && !list.contains(&h)
+        {
+            list.push(h);
+        }
+    }
+    let count = list.len();
+    *USER_FAKE_SNIS.write().unwrap_or_else(|e| e.into_inner()) = list;
+    count
+}
+
+fn user_fake_sni(seed: u64) -> Option<&'static str> {
+    let list = USER_FAKE_SNIS.read().unwrap_or_else(|e| e.into_inner());
+    if list.is_empty() {
+        None
+    } else {
+        Some(list[(seed % list.len() as u64) as usize])
+    }
+}
+
 /// Deterministically selects a clean Russian/global allowlisted decoy SNI domain from `seed`.
 pub fn choose_fake_sni_for_seed(seed: u64) -> &'static str {
-    FAKE_SNI_POOL[(seed as usize) % FAKE_SNI_POOL.len()]
+    user_fake_sni(seed).unwrap_or_else(|| FAKE_SNI_POOL[(seed as usize) % FAKE_SNI_POOL.len()])
 }
 
 /// Selects a decoy SNI tailored to `target_sni`, returning `"www.google.com"` for Google/YouTube
@@ -15,6 +81,10 @@ pub fn choose_fake_sni_for_target(
     seed: u64,
     prefer_google_for_google: bool,
 ) -> &'static str {
+    // An explicit user list outranks the built-in Google special case.
+    if let Some(user) = user_fake_sni(seed) {
+        return user;
+    }
     if prefer_google_for_google
         && let Some(raw) = target_sni
     {

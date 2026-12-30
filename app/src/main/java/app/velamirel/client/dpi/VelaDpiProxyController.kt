@@ -293,6 +293,7 @@ object VelaDpiProxyController {
     ): Int {
         val cacheSuffix = if (tuning.hostAutolearnEnabled) ";host_cache" else ";no_host_cache"
         val customArgs = effectiveCustomArgs(tuning, isMobile)
+        val userSnis = if (tuning.customSniEnabled) tuning.customSniList else ""
         return when {
             isManualCustomStrategyActive(tuning, isMobile) -> VelaNative.applyDpiUserOverrides(
                 method = "auto$cacheSuffix",
@@ -300,6 +301,7 @@ object VelaDpiProxyController {
                 anti16kbEnabled = false,
                 dropSackEnabled = false,
                 customArgs = customArgs,
+                userSnis = userSnis,
             )
             autopilotEnabled -> VelaNative.applyDpiUserOverrides(
                 method = "auto$cacheSuffix",
@@ -307,6 +309,7 @@ object VelaDpiProxyController {
                 anti16kbEnabled = false,
                 dropSackEnabled = false,
                 customArgs = "",
+                userSnis = userSnis,
             )
             else -> VelaNative.applyDpiUserOverrides(
                 method = "${tuning.dpiDesyncMethod}$cacheSuffix",
@@ -314,6 +317,7 @@ object VelaDpiProxyController {
                 anti16kbEnabled = tuning.dpiAnti16kbEnabled,
                 dropSackEnabled = tuning.dpiDropSackEnabled,
                 customArgs = "",
+                userSnis = userSnis,
             )
         }
     }

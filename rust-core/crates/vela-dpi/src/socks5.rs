@@ -23,7 +23,9 @@ use crate::sys::{ConnectedSocketOptions, release_post_handshake_clamps};
 use crate::{DpiStrategyGenome, SynDeadIpTracker};
 
 const MAX_CONCURRENT_SOCKS5_SESSIONS: usize = 512;
-const L4_STREAM_CHUNK_BYTES: usize = 64 * 1024;
+/// Relay buffers start small and grow only for flows that keep filling them (idle flows stay cheap).
+const L4_STREAM_INITIAL_BYTES: usize = 16 * 1024;
+const L4_STREAM_MAX_BYTES: usize = 256 * 1024;
 const INITIAL_CLIENT_PEEK_TIMEOUT_443_MS: u64 = 75;
 const INITIAL_CLIENT_PEEK_TIMEOUT_OTHER_MS: u64 = 35;
 
@@ -169,7 +171,7 @@ impl DpiProxyController {
         self.reload_config(preset, is_mobile);
 
         let rt = RuntimeBuilder::new_multi_thread()
-            .worker_threads(2)
+            .worker_threads(std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 4)))
             .thread_name("vela-dpi-worker")
             .enable_all()
             .build()?;
@@ -559,7 +561,7 @@ async fn pump_bidirectional_l4(
     let upstream_eof_notify = tokio::sync::Notify::new();
 
     let c_to_u = async {
-        let mut buf = vec![0u8; L4_STREAM_CHUNK_BYTES];
+        let mut buf = vec![0u8; L4_STREAM_INITIAL_BYTES];
         let mut hrr_tx_seen = 0usize;
         loop {
             let n = if upstream_eof_flag.load(Ordering::Acquire) {
@@ -599,11 +601,14 @@ async fn pump_bidirectional_l4(
             } else {
                 u_write.write_all(&buf[..n]).await?;
             }
+            if n == buf.len() && n < L4_STREAM_MAX_BYTES {
+                buf.resize((n * 4).min(L4_STREAM_MAX_BYTES), 0);
+            }
         }
     };
 
     let u_to_c = async {
-        let mut buf = vec![0u8; L4_STREAM_CHUNK_BYTES];
+        let mut buf = vec![0u8; L4_STREAM_INITIAL_BYTES];
         let mut stall_probed = false;
         loop {
             // Observe mid-stream TSPU 16 KiB stalls non-destructively without killing healthy HTTP/2 keep-alives.
@@ -682,6 +687,9 @@ async fn pump_bidirectional_l4(
             }
             telemetry.rx_bytes.fetch_add(n as u64, Ordering::Relaxed);
             c_write.write_all(&buf[..n]).await?;
+            if n == buf.len() && n < L4_STREAM_MAX_BYTES {
+                buf.resize((n * 4).min(L4_STREAM_MAX_BYTES), 0);
+            }
         }
     };
 

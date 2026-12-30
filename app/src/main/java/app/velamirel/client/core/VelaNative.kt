@@ -127,6 +127,7 @@ data class TunWarpConfigPayload(
     @SerializedName("dpiAnti16kb") val dpiAnti16kb: Boolean = false,
     @SerializedName("dpiDropSack") val dpiDropSack: Boolean = false,
     @SerializedName("dpiCustomArgs") val dpiCustomArgs: String = "",
+    @SerializedName("dpiUserSnis") val dpiUserSnis: String = "",
     @SerializedName("clockChanged") val clockChanged: Boolean = false,
     @SerializedName("handoverOnly") val handoverOnly: Boolean = false,
     @SerializedName("screenStateOnly") val screenStateOnly: Boolean = false,
@@ -583,6 +584,7 @@ object VelaNative {
         anti16kbEnabled: Boolean = false,
         dropSackEnabled: Boolean = false,
         customArgs: String = "",
+        userSnis: String = "",
     ): Int {
         if (!ensureLoaded()) return -100
         val payload = TunWarpConfigPayload(
@@ -592,6 +594,7 @@ object VelaNative {
             dpiAnti16kb = anti16kbEnabled,
             dpiDropSack = dropSackEnabled,
             dpiCustomArgs = customArgs.trim(),
+            dpiUserSnis = userSnis,
         )
         return nativeConfigureTunWarpJson(buildTunWarpJson(payload).toByteArray(Charsets.UTF_8))
     }

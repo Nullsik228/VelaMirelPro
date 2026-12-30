@@ -130,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         VelaWarpController.loadSavedState(this)
         VelaAutopilotController.loadSavedEnabled(this)
         VelaVpnService.refreshStrictPrivateDns(this)
+        app.velamirel.client.vpn.VelaAppWatchService.sync(this)
         refreshPermissionStates()
         showPermissionsOnboardingState.value = OemBackgroundHelper.shouldShowPermissionsOnboarding(
             onboardingCompleted = OemBackgroundHelper.isOnboardingCompleted(this),
@@ -610,6 +611,8 @@ class MainActivity : AppCompatActivity() {
             next.dpiAnti16kbEnabled != prev.dpiAnti16kbEnabled ||
             next.dpiDropSackEnabled != prev.dpiDropSackEnabled ||
             next.dpiCustomArgs != prev.dpiCustomArgs ||
+            next.customSniEnabled != prev.customSniEnabled ||
+            next.customSniList != prev.customSniList ||
             next.dpiManualStrategyActive != prev.dpiManualStrategyActive ||
             next.dpiActiveStrategyName != prev.dpiActiveStrategyName ||
             next.dpiSplitByNetwork != prev.dpiSplitByNetwork ||
@@ -663,6 +666,8 @@ class MainActivity : AppCompatActivity() {
             next.dpiAnti16kbEnabled != prev.dpiAnti16kbEnabled ||
             next.dpiDropSackEnabled != prev.dpiDropSackEnabled ||
             next.dpiCustomArgs != prev.dpiCustomArgs ||
+            next.customSniEnabled != prev.customSniEnabled ||
+            next.customSniList != prev.customSniList ||
             next.dpiManualStrategyActive != prev.dpiManualStrategyActive ||
             next.dpiActiveStrategyName != prev.dpiActiveStrategyName ||
             next.dpiSplitByNetwork != prev.dpiSplitByNetwork ||

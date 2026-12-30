@@ -19,6 +19,7 @@ class VelaBootReceiver : BroadcastReceiver() {
         }
         val appCtx = context.applicationContext
         val tuning = VelaSettingsStore.load(appCtx)
+        VelaAppWatchService.sync(appCtx, tuning)
         if (tuning.vpnMode == "proxy") {
             val shouldStartDpi = tuning.autostartOnBoot || VelaDpiProxyController.wasDesiredRunning(appCtx)
             if (shouldStartDpi) {

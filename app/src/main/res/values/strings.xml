@@ -548,4 +548,20 @@
     <string name="custom_awg_err_i_packet">Invalid I1..I5 packet syntax (supported tags: &lt;b 0x...&gt;, &lt;r N&gt;, &lt;rc N&gt;, &lt;rd N&gt;, &lt;c&gt;, &lt;t&gt;).</string>
     <string name="custom_awg_err_keystore">Failed to save key in Android KeyStore.</string>
     <string name="custom_awg_err_generic">Failed to read .conf file.</string>
+    <string name="sni_header">SNI and tuning</string>
+    <string name="sni_title">Custom SNI</string>
+    <string name="sni_help">Decoy ClientHello domains. An explicit -n in a strategy wins.</string>
+    <string name="sni_list_title">Comma-separated domains</string>
+    <string name="pick_start">Find strategy (100 sites)</string>
+    <string name="pick_cancel">Stop search</string>
+    <string name="pick_help">Takes several minutes. Checks the TLS handshake, not service availability.</string>
+    <string name="pick_failed">No strategy passed. Check the network.</string>
+    <string name="pick_apply">Apply the best one</string>
+    <string name="trigger_title">VPN auto-start</string>
+    <string name="trigger_switch">Start when apps are opened</string>
+    <string name="trigger_help">Needs usage access. The VPN is not stopped automatically.</string>
+    <string name="trigger_grant">Grant usage access</string>
+    <string name="trigger_apps">Selected apps</string>
+    <string name="trigger_no_settings">This device has no such settings screen</string>
+    <string name="trigger_notification">Waiting for selected apps</string>
 </resources>

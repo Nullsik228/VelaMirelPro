@@ -18,7 +18,7 @@ pub use tls::{
     build_pq_tls_probe_client_hello, choose_fake_sni_for_seed, choose_fake_sni_for_target,
     classify_server_first_reply, clone_tls_client_hello_with_fake_sni,
     clone_tls_client_hello_with_mods, extract_sni_hostname, is_tls13_post_hello_fatal_alert,
-    locate_tls_client_hello_sni, split_tls_client_hello_multi_record, split_tls_client_hello_record,
+    locate_tls_client_hello_sni, set_user_fake_snis, split_tls_client_hello_multi_record, split_tls_client_hello_record,
 };
 
 /// Magic cookie defined by RFC 5389 for STUN packets.

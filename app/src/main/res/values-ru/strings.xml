@@ -547,4 +547,20 @@
     <string name="custom_awg_err_i_packet">Ошибка в тегах I1..I5 (допустимы: &lt;b 0x...&gt;, &lt;r N&gt;, &lt;rc N&gt;, &lt;rd N&gt;, &lt;c&gt;, &lt;t&gt;).</string>
     <string name="custom_awg_err_keystore">Не удалось сохранить ключ в Android KeyStore.</string>
     <string name="custom_awg_err_generic">Не удалось прочитать файл .conf.</string>
+    <string name="sni_header">SNI и подбор</string>
+    <string name="sni_title">Свои SNI</string>
+    <string name="sni_help">Домены для фейкового ClientHello. Явный -n в стратегии важнее списка.</string>
+    <string name="sni_list_title">Адреса через запятую</string>
+    <string name="pick_start">Подобрать стратегию (100 сайтов)</string>
+    <string name="pick_cancel">Остановить подбор</string>
+    <string name="pick_help">Занимает несколько минут. Проверяет TLS-рукопожатие, а не доступность сервиса.</string>
+    <string name="pick_failed">Ни одна стратегия не прошла. Проверьте сеть.</string>
+    <string name="pick_apply">Применить лучшую</string>
+    <string name="trigger_title">Автовключение VPN</string>
+    <string name="trigger_switch">Включать при открытии приложений</string>
+    <string name="trigger_help">Нужен доступ к истории использования. VPN сам не выключается.</string>
+    <string name="trigger_grant">Выдать доступ к истории использования</string>
+    <string name="trigger_apps">Выбранные приложения</string>
+    <string name="trigger_no_settings">На этом устройстве нет такого экрана настроек</string>
+    <string name="trigger_notification">Ждёт открытия выбранных приложений</string>
 </resources>

@@ -45,6 +45,10 @@ const MAX_UDP_NAT_FLOWS: usize = 64;
 const UDP_NAT_IDLE_SECS: u64 = 30;
 const SMOL_TCP_BUF_BYTES: usize = 262_144;
 const FLOW_CHANNEL_DEPTH: usize = 128;
+/// Shallower than the upload channel so that 256 KiB chunks keep the same worst-case memory per flow.
+const DOWN_CHANNEL_DEPTH: usize = 32;
+const DOWN_INITIAL_BYTES: usize = 16 * 1024;
+const DOWN_MAX_BYTES: usize = 256 * 1024;
 const DEAD_VIDEO_CDN_TTL_SECS: u64 = 300;
 const MAX_DEAD_VIDEO_CDN_IPS: usize = 128;
 const MAX_DEAD_VIDEO_CDN_CLUSTERS: usize = 2;
@@ -1770,7 +1774,7 @@ fn service_active_tcp_flows(
             flow.upstream_spawned = true;
             flow.last_activity = now_tick;
             let (up_tx, up_rx) = mpsc::channel::<Vec<u8>>(FLOW_CHANNEL_DEPTH);
-            let (down_tx, down_rx) = mpsc::channel::<Vec<u8>>(FLOW_CHANNEL_DEPTH);
+            let (down_tx, down_rx) = mpsc::channel::<Vec<u8>>(DOWN_CHANNEL_DEPTH);
             flow.up_tx = Some(up_tx);
             flow.down_rx = down_rx;
 
@@ -2418,7 +2422,7 @@ async fn bridge_channels_and_tcp(
 
     let rx_task = async {
         let down_tx = down_tx_slot.take().expect("down_tx");
-        let mut buf = vec![0u8; 64 * 1024];
+        let mut buf = vec![0u8; DOWN_INITIAL_BYTES];
         let mut stall_probed = false;
         loop {
             // Only observe active mid-stream TSPU 16 KiB stalls without terminating healthy keep-alive sockets.
@@ -2547,6 +2551,9 @@ async fn bridge_channels_and_tcp(
                 return Ok(());
             }
             wakeup.notify_one();
+            if n == buf.len() && n < DOWN_MAX_BYTES {
+                buf.resize((n * 4).min(DOWN_MAX_BYTES), 0);
+            }
         }
     };
 
@@ -2682,7 +2689,7 @@ impl TunEngineController {
             }
 
             let rt = RuntimeBuilder::new_multi_thread()
-                .worker_threads(2)
+                .worker_threads(std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 4)))
                 .thread_name("vela-tun-worker")
                 .enable_all()
                 .build()?;

@@ -40,6 +40,10 @@ data class VelaTuningSettings(
     val dpiMobileManualStrategyActive: Boolean = false,
     val dpiMobileActiveStrategyName: String = "",
     val savedDpiStrategies: List<SavedDpiStrategy> = emptyList(),
+    val customSniEnabled: Boolean = false,
+    val customSniList: String = "",
+    val vpnTriggerEnabled: Boolean = false,
+    val vpnTriggerPackages: Set<String> = emptySet(),
     val dpiBufferSize: Int = 16384,
     val dpiMaxConnections: Int = 512,
     val dropQuicOn443: Boolean = true,
@@ -437,6 +441,10 @@ object VelaSettingsStore {
             dpiMobileManualStrategyActive = prefs.getBoolean(KEY_DPI_MOBILE_MANUAL_STRATEGY_ACTIVE, false),
             dpiMobileActiveStrategyName = DpiStrategyCatalog.sanitizeName(prefs.getString(KEY_DPI_MOBILE_ACTIVE_STRATEGY_NAME, null).orEmpty()),
             savedDpiStrategies = decodeSavedStrategies(prefs.getString(KEY_DPI_SAVED_STRATEGIES, null)),
+            customSniEnabled = prefs.getBoolean("custom_sni_enabled", false),
+            customSniList = sanitizeSniList(prefs.getString("custom_sni_list", null).orEmpty()),
+            vpnTriggerEnabled = prefs.getBoolean("vpn_trigger_enabled", false),
+            vpnTriggerPackages = sanitizePackageList(prefs.getStringSet("vpn_trigger_packages", null).orEmpty()),
             dpiBufferSize = prefs.getInt(KEY_DPI_BUFFER_SIZE, 16384).coerceIn(4096, 131072),
             dpiMaxConnections = prefs.getInt(KEY_DPI_MAX_CONNS, 512).coerceIn(64, 4096),
             dropQuicOn443 = prefs.getBoolean(KEY_DROP_QUIC_443, true),
@@ -535,6 +543,8 @@ object VelaSettingsStore {
             tgCfDomain = sanitizeOptionalHost(next.tgCfDomain),
             appLanguage = sanitizeEnumKey(next.appLanguage, APP_LANGUAGE_KEYS, DEFAULT_APP_LANGUAGE),
             excludedPackages = sanitizePackageList(next.excludedPackages),
+            customSniList = sanitizeSniList(next.customSniList),
+            vpnTriggerPackages = sanitizePackageList(next.vpnTriggerPackages),
         )
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -563,6 +573,10 @@ object VelaSettingsStore {
             .putBoolean(KEY_DPI_MOBILE_MANUAL_STRATEGY_ACTIVE, clean.dpiMobileManualStrategyActive)
             .putString(KEY_DPI_MOBILE_ACTIVE_STRATEGY_NAME, clean.dpiMobileActiveStrategyName)
             .putString(KEY_DPI_SAVED_STRATEGIES, encodeSavedStrategies(clean.savedDpiStrategies))
+            .putBoolean("custom_sni_enabled", clean.customSniEnabled)
+            .putString("custom_sni_list", clean.customSniList)
+            .putBoolean("vpn_trigger_enabled", clean.vpnTriggerEnabled)
+            .putStringSet("vpn_trigger_packages", clean.vpnTriggerPackages)
             .putInt(KEY_DPI_BUFFER_SIZE, clean.dpiBufferSize)
             .putInt(KEY_DPI_MAX_CONNS, clean.dpiMaxConnections)
             .putBoolean(KEY_DROP_QUIC_443, clean.dropQuicOn443)
@@ -676,6 +690,21 @@ object VelaSettingsStore {
         val norm = raw?.trim()?.lowercase().orEmpty()
         return if (norm in allowed) norm else defaultVal
     }
+
+    /** "yandex.ru, VK.ru ,пример.рф" -> "yandex.ru, vk.ru, xn--e1afmkfd.xn--p1ai"; invalid entries are dropped. */
+    internal fun sanitizeSniList(raw: String): String =
+        raw.split(',', ';', '\n', ' ')
+            .mapNotNull { item ->
+                val trimmed = item.trim().trimEnd('.')
+                if (trimmed.isEmpty()) return@mapNotNull null
+                runCatching { java.net.IDN.toASCII(trimmed).lowercase(java.util.Locale.US) }.getOrNull()
+            }
+            .filter { it.length <= 253 && SNI_REGEX.matches(it) }
+            .distinct()
+            .take(16)
+            .joinToString(", ")
+
+    private val SNI_REGEX = Regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{1,62}$")
 
     internal fun sanitizeBindIp(raw: String): String {
         val trimmed = raw.trim()

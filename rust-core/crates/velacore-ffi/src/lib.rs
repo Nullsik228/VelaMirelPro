@@ -777,6 +777,8 @@ fn apply_tun_warp_json(json: &str) -> jint {
         if let Some(enabled) = host_cache_override {
             vela_dpi::set_host_strategy_cache_enabled(enabled);
         }
+        // Read at packet-build time, so no cascade reload is needed when only this list changes.
+        vela_proto::set_user_fake_snis(&json_str(json, "dpiUserSnis").unwrap_or_default());
         let ov = vela_dpi::DpiUserOverrides {
             method: clean_method,
             tls_rec_enabled: json_bool(json, "dpiTlsRec").unwrap_or(true),

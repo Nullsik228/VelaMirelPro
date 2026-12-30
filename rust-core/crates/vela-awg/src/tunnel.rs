@@ -267,7 +267,7 @@ impl AwgStandaloneSession {
         inbound_l3_tx: mpsc::Sender<Vec<u8>>,
     ) -> io::Result<Self> {
         let runtime = RuntimeBuilder::new_multi_thread()
-            .worker_threads(2)
+            .worker_threads(std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 4)))
             .thread_name("vela-awg")
             .enable_all()
             .build()?;

@@ -554,6 +554,7 @@ private fun SectionDpiStrategies(
         app.velamirel.client.dpi.VelaDpiProxyController.isCellularActive(studioContext)
     }
     Column(modifier = Modifier.fillMaxWidth()) {
+        VelaSniAndPickerPanel(tuning = tuning, isMobile = studioIsMobile, onSaveTuning = onSaveTuning)
         MirrlyGroupHeader(title = stringResource(R.string.settings_cat_main))
         MirrlyGroupCard {
             MirrlyActionRow(
@@ -1102,6 +1103,7 @@ private fun SectionDnsApps(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
+        VelaAppTriggerPanel(tuning = tuning, onSaveTuning = onSaveTuning)
         MirrlyGroupHeader(title = stringResource(R.string.section_network_dns))
         MirrlyGroupCard {
             MirrlySwitchRow(
