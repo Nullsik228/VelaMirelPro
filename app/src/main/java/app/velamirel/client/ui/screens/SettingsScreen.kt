@@ -1103,6 +1103,7 @@ private fun SectionDnsApps(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
+        VelaLimitBypassPanel(tuning = tuning, onSaveTuning = onSaveTuning)
         VelaAppTriggerPanel(tuning = tuning, onSaveTuning = onSaveTuning)
         MirrlyGroupHeader(title = stringResource(R.string.section_network_dns))
         MirrlyGroupCard {

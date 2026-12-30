@@ -213,7 +213,7 @@ class VelaVpnService : VpnService(), MasqueServiceCallback {
                                 dpiPreset = preset,
                                 isMobile = snap.isMobile,
                                 mirrlySocks5Port = if (activeRoutingMode == TunnelRoutingMode.FULL_WARP_AWG) 0 else activeMirrlySocks5Port,
-                                dropQuicOn443 = tuning.dropQuicOn443,
+                                dropQuicOn443 = tuning.dropQuicOn443 || tuning.whitelistBypassEnabled,
                                 aiSplitEnabled = tuning.aiSplitEnabled,
                                 aiDotSni = tuning.aiDotSni,
                                 youtubeEuDoh = tuning.youtubeEuDoh,
@@ -879,7 +879,7 @@ class VelaVpnService : VpnService(), MasqueServiceCallback {
                 dpiPreset = preset,
                 isMobile = isMobile,
                 mirrlySocks5Port = if (useInVpnMirrly) activeMirrlySocks5Port else 0,
-                dropQuicOn443 = tuning.dropQuicOn443,
+                dropQuicOn443 = tuning.dropQuicOn443 || tuning.whitelistBypassEnabled,
                 aiSplitEnabled = tuning.aiSplitEnabled,
                 aiDotSni = tuning.aiDotSni,
                 youtubeEuDoh = tuning.youtubeEuDoh,
@@ -898,7 +898,7 @@ class VelaVpnService : VpnService(), MasqueServiceCallback {
                 dpiPreset = preset,
                 isMobile = isMobile,
                 mirrlySocks5Port = if (useInVpnMirrly) activeMirrlySocks5Port else 0,
-                dropQuicOn443 = tuning.dropQuicOn443,
+                dropQuicOn443 = tuning.dropQuicOn443 || tuning.whitelistBypassEnabled,
                 aiSplitEnabled = tuning.aiSplitEnabled,
                 aiDotSni = tuning.aiDotSni,
                 youtubeEuDoh = tuning.youtubeEuDoh,
@@ -1553,7 +1553,7 @@ class VelaVpnService : VpnService(), MasqueServiceCallback {
                             dpiPreset = nextPreset,
                             isMobile = lastMobileFlag,
                             mirrlySocks5Port = activeMirrlySocks5Port,
-                            dropQuicOn443 = tuning.dropQuicOn443,
+                            dropQuicOn443 = tuning.dropQuicOn443 || tuning.whitelistBypassEnabled,
                             aiSplitEnabled = tuning.aiSplitEnabled,
                             aiDotSni = tuning.aiDotSni,
                             youtubeEuDoh = tuning.youtubeEuDoh,
@@ -1673,6 +1673,7 @@ class VelaVpnService : VpnService(), MasqueServiceCallback {
             if (!tuning.autopilotWarpFallback) flags.add("no_ap_warp")
             if (!tuning.hostAutolearnEnabled) flags.add("no_host_cache")
             if (tuning.hybridYoutubeAlwaysWarp) flags.add("yt_warp")
+            if (tuning.trafficSaverEnabled) flags.add("save_foreign")
             val provider = if (flags.isEmpty()) base else "$base;${flags.joinToString(";")}"
             val custom = if (tuning.dohEnabled) tuning.customDohUrl else tuning.dnsFallbackIp
             return provider to custom

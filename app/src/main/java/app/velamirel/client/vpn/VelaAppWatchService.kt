@@ -61,11 +61,13 @@ class VelaAppWatchService : Service() {
     private suspend fun CoroutineScope.watch() {
         val usage = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-        var foreground: String? = null
-        var since = System.currentTimeMillis()
+        val selfPackage = packageName
+        var state = AppTriggerState()
+        var lastProcessedMs = System.currentTimeMillis() - VelaAppTriggerLogic.LOOKBACK_MS
+        var launchRetries = 0
         while (isActive) {
             if (!power.isInteractive) {
-                delay(IDLE_POLL_MS)
+                delay(VelaAppTriggerLogic.IDLE_POLL_MS)
                 continue
             }
             val tuning = VelaSettingsStore.load(applicationContext)
@@ -74,36 +76,77 @@ class VelaAppWatchService : Service() {
                 return
             }
             val now = System.currentTimeMillis()
-            runCatching {
-                val events = usage.queryEvents(since, now)
-                val event = UsageEvents.Event()
-                while (events.hasNextEvent()) {
-                    events.getNextEvent(event)
-                    @Suppress("DEPRECATION")
-                    if (event.eventType != UsageEvents.Event.MOVE_TO_FOREGROUND) continue
-                    val pkg = event.packageName
-                    // React only to entering an app, so a manual VPN stop inside it is respected.
-                    if (pkg != foreground) {
-                        foreground = pkg
-                        if (pkg in tuning.vpnTriggerPackages) startVpn(tuning, pkg)
-                    }
+            val from = (lastProcessedMs - VelaAppTriggerLogic.EVENT_OVERLAP_MS).coerceAtLeast(0L)
+            val resumed = readResumeEvents(usage, from, now)
+            lastProcessedMs = now
+            val latest = VelaAppTriggerLogic.latestResumed(resumed)
+            val (nextState, triggerPkg) = VelaAppTriggerLogic.advance(
+                state = state,
+                latestResumed = latest,
+                selectedPackages = tuning.vpnTriggerPackages,
+                selfPackage = selfPackage,
+                vpnRunning = VelaVpnService.isRunning.value,
+            )
+            state = nextState
+            if (triggerPkg != null) {
+                VelaNative.appendHostLog("vpn", "app trigger: opening $triggerPkg")
+                val started = startVpn(tuning, triggerPkg)
+                if (started) {
+                    launchRetries = 0
+                } else if (launchRetries < VelaAppTriggerLogic.MAX_LAUNCH_RETRIES) {
+                    launchRetries++
+                    state = VelaAppTriggerLogic.rearmFailedAttempt(state)
+                    delay(VelaAppTriggerLogic.RETRY_AFTER_FAILURE_MS)
+                    continue
+                } else {
+                    launchRetries = 0
                 }
-                since = now
             }
-            delay(ACTIVE_POLL_MS)
+            delay(VelaAppTriggerLogic.ACTIVE_POLL_MS)
         }
     }
 
-    private fun startVpn(tuning: VelaTuningSettings, pkg: String) {
-        if (VelaVpnService.isRunning.value || tuning.vpnMode == "proxy") return
+    private fun readResumeEvents(
+        usage: UsageStatsManager,
+        fromMs: Long,
+        toMs: Long,
+    ): List<AppResumeEvent> {
+        val out = ArrayList<AppResumeEvent>()
+        val events = runCatching { usage.queryEvents(fromMs, toMs) }.getOrNull() ?: return out
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            // MOVE_TO_FOREGROUND is deprecated since API 29 but keeps the same value as
+            // ACTIVITY_RESUMED (1) and stays available down to minSdk 24.
+            @Suppress("DEPRECATION")
+            if (event.eventType != UsageEvents.Event.MOVE_TO_FOREGROUND) continue
+            val pkg = event.packageName ?: continue
+            out.add(AppResumeEvent(pkg, event.timeStamp))
+        }
+        return out
+    }
+
+    /** Returns true when the start request is handled (started or permanently blocked). */
+    private fun startVpn(tuning: VelaTuningSettings, pkg: String): Boolean {
+        if (VelaVpnService.isRunning.value || tuning.vpnMode == "proxy") return true
         // Consent can only be granted from the UI; without it there is nothing to start.
-        if (VpnService.prepare(this) != null) return
-        runCatching {
+        if (VpnService.prepare(this) != null) {
+            VelaNative.appendHostLog("vpn", "app trigger: VPN consent is missing for $pkg")
+            return true
+        }
+        return try {
             ContextCompat.startForegroundService(
                 this,
                 Intent(this, VelaVpnService::class.java).setAction(VelaVpnService.ACTION_START),
             )
-        }.onFailure { VelaNative.appendHostLog("vpn", "app trigger failed for $pkg: ${it.message}") }
+            true
+        } catch (t: Throwable) {
+            VelaNative.appendHostLog(
+                "vpn",
+                "app trigger failed for $pkg: ${t.javaClass.simpleName}: ${t.message}",
+            )
+            false
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -126,8 +169,6 @@ class VelaAppWatchService : Service() {
     companion object {
         private const val NOTIFICATION_ID = 1003
         private const val CHANNEL_ID = "vela_app_trigger"
-        private const val ACTIVE_POLL_MS = 1_500L
-        private const val IDLE_POLL_MS = 5_000L
 
         fun hasUsageAccess(context: Context): Boolean {
             val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager

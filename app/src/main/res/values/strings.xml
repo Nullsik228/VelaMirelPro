@@ -564,4 +564,14 @@
     <string name="trigger_apps">Selected apps</string>
     <string name="trigger_no_settings">This device has no such settings screen</string>
     <string name="trigger_notification">Waiting for selected apps</string>
+
+    <string name="limit_header">Traffic limit and whitelists</string>
+    <string name="saver_title">Save foreign traffic (50 GB)</string>
+    <string name="saver_notice">Cuts hidden foreign requests counted toward the limit</string>
+    <string name="saver_help">Since Dec 14, 2026, a 50 GB/month limit on traffic to foreign IP addresses is proposed for mobile networks. The law is not final and operators have no counter yet. A phone-only app cannot make a foreign IP count as Russian. This mode blocks foreign ads, analytics and trackers at DNS level so they do not use the limit. A full bypass needs a Russian relay server.</string>
+    <string name="whitelist_title">Bypass whitelists (SNI masking)</string>
+    <string name="whitelist_notice">Bypasses only the SNI check, not the IP allowlist</string>
+    <string name="whitelist_help">In whitelist mode TSPU allows only Russian IPs (L3) and checks SNI (L7). On the phone only L7 can be bypassed: fake ClientHello packets use allowlisted Russian SNIs (storage.yandex.net, yastatic.net, vk.com, userapi.com, max.ru) and QUIC is dropped. If the site IP is not allowlisted, a local bypass cannot help; a Russian relay server is needed.</string>
+    <string name="trigger_no_access">Usage access is not granted. Auto-start does not work.</string>
+    <string name="pick_apply_named">Apply: %1$s</string>
 </resources>

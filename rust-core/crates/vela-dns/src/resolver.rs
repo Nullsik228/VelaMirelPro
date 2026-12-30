@@ -218,6 +218,8 @@ pub struct SmartDnsConfig {
     pub custom_bypass_domains: Vec<String>,
     /// Automatic Hybrid failover: routes YouTube ecosystem domains via Selective WARP when TSPU blocks DPI.
     pub hybrid_youtube_warp_failover: bool,
+    /// 50 GB foreign-traffic saver: NXDOMAIN for known foreign ad/analytics/tracker domains.
+    pub block_foreign_trackers: bool,
 }
 
 impl Default for SmartDnsConfig {
@@ -240,8 +242,96 @@ impl Default for SmartDnsConfig {
             custom_warp_split_domains: Vec::new(),
             custom_bypass_domains: Vec::new(),
             hybrid_youtube_warp_failover: false,
+            block_foreign_trackers: false,
         }
     }
+}
+
+/// Foreign ad, analytics and telemetry domains that are safe to sinkhole when the 50 GB traffic
+/// saver is enabled. Russian services (Yandex Metrika, VK, Mail.ru counters) are intentionally
+/// not listed because their traffic is already domestic.
+const FOREIGN_TRACKER_SUFFIXES: &[&str] = &[
+    // Ads
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "google-analytics.com",
+    "googletagmanager.com",
+    "googletagservices.com",
+    "adservice.google.com",
+    "adnxs.com",
+    "criteo.com",
+    "criteo.net",
+    "taboola.com",
+    "outbrain.com",
+    "pubmatic.com",
+    "rubiconproject.com",
+    "openx.net",
+    "casalemedia.com",
+    "adsrvr.org",
+    "advertising.com",
+    "adform.net",
+    "smartadserver.com",
+    "mgid.com",
+    "propellerads.com",
+    "adskeeper.com",
+    "amazon-adsystem.com",
+    "adsafeprotected.com",
+    "moatads.com",
+    "scorecardresearch.com",
+    "quantserve.com",
+    "quantcount.com",
+    "omtrdc.net",
+    "demdex.net",
+    "everesttech.net",
+    // Analytics, telemetry and crash reporting
+    "hotjar.com",
+    "hotjar.io",
+    "clarity.ms",
+    "mixpanel.com",
+    "amplitude.com",
+    "segment.com",
+    "segment.io",
+    "fullstory.com",
+    "mouseflow.com",
+    "luckyorange.com",
+    "crazyegg.com",
+    "newrelic.com",
+    "nr-data.net",
+    "datadoghq.com",
+    "bugsnag.com",
+    "sentry.io",
+    "sentry-cdn.com",
+    "appsflyer.com",
+    "adjust.com",
+    "branch.io",
+    "crashlytics.com",
+    "app-measurement.com",
+    "firebase-settings.crashlytics.com",
+    // Social widgets and pixels
+    "connect.facebook.net",
+    "facebook.net",
+    "pixel.facebook.com",
+    "an.facebook.com",
+    "ads.linkedin.com",
+    "px.ads.linkedin.com",
+    "static.ads-twitter.com",
+    "analytics.twitter.com",
+    "syndication.twitter.com",
+    "platform.twitter.com",
+    "platform.instagram.com",
+];
+
+/// Returns true when `host` belongs to a known foreign tracker domain.
+pub fn is_foreign_tracker_domain(host: &str) -> bool {
+    let h = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    matches_domain_suffix(&h, FOREIGN_TRACKER_SUFFIXES)
+}
+
+fn is_blocked_tracker_query(block: bool, qname: &str, qtype: u16) -> bool {
+    block
+        && matches!(qtype, DNS_QTYPE_A | DNS_QTYPE_AAAA | DNS_QTYPE_SVCB | DNS_QTYPE_HTTPS)
+        && is_foreign_tracker_domain(qname)
 }
 
 /// Dual-clock IPv4 table fed by Selective WARP Split DNS resolutions (`A` answers) so `vela-tun`
@@ -627,6 +717,18 @@ impl SmartDnsResolver {
 
         let cfg = self.config.read().clone();
 
+        // 1b. 50 GB foreign-traffic saver: sinkhole foreign ad/analytics/tracker domains.
+        if is_blocked_tracker_query(cfg.block_foreign_trackers, &parsed.qname, parsed.qtype) {
+            self.telemetry
+                .fast_synth_hits
+                .fetch_add(1, Ordering::Relaxed);
+            return Some(if parsed.qtype == DNS_QTYPE_A {
+                synthesize_nxdomain_reply(query_pkt, &parsed)
+            } else {
+                synthesize_nodata_reply(query_pkt, &parsed)
+            });
+        }
+
         // 2. Suppress AAAA (28) when IPv6 is disabled (`suppress_aaaa_and_https_svcb`), and HTTPS/SVCB (65/64)
         // when QUIC drop or AAAA suppression is active (`Lesson #12`)
         let suppress_qtype = (parsed.qtype == DNS_QTYPE_AAAA && cfg.suppress_aaaa_and_https_svcb)
@@ -940,6 +1042,15 @@ impl SmartDnsResolver {
         }
 
         let cfg = self.config.read().clone();
+        if is_blocked_tracker_query(cfg.block_foreign_trackers, &parsed.qname, parsed.qtype) {
+            self.telemetry.queries_total.fetch_add(1, Ordering::Relaxed);
+            self.telemetry.fast_synth_hits.fetch_add(1, Ordering::Relaxed);
+            return FullTunnelDnsDecision::Synthesize(if parsed.qtype == DNS_QTYPE_A {
+                synthesize_nxdomain_reply(query_pkt, &parsed)
+            } else {
+                synthesize_nodata_reply(query_pkt, &parsed)
+            });
+        }
         let suppress_qtype = (parsed.qtype == DNS_QTYPE_AAAA && cfg.suppress_aaaa_and_https_svcb)
             || (matches!(parsed.qtype, DNS_QTYPE_SVCB | DNS_QTYPE_HTTPS)
                 && (cfg.suppress_aaaa_and_https_svcb || cfg.drop_quic_https_svcb));
@@ -2394,6 +2505,23 @@ fn wall_clock_ms() -> u64 {
 #[cfg(test)]
 mod pack_v29_tests {
     use super::*;
+
+    #[test]
+    fn foreign_tracker_saver_blocks_only_known_tracker_domains() {
+        assert!(is_foreign_tracker_domain("www.google-analytics.com"));
+        assert!(is_foreign_tracker_domain("region1.google-analytics.com."));
+        assert!(is_foreign_tracker_domain("connect.facebook.net"));
+        assert!(is_foreign_tracker_domain("abc.app-measurement.com"));
+        assert!(!is_foreign_tracker_domain("google.com"));
+        assert!(!is_foreign_tracker_domain("storage.yandex.net"));
+        assert!(!is_foreign_tracker_domain("notgoogle-analytics.com"));
+
+        assert!(is_blocked_tracker_query(true, "www.googletagmanager.com", DNS_QTYPE_A));
+        assert!(is_blocked_tracker_query(true, "www.googletagmanager.com", DNS_QTYPE_AAAA));
+        assert!(is_blocked_tracker_query(true, "www.googletagmanager.com", DNS_QTYPE_HTTPS));
+        assert!(!is_blocked_tracker_query(false, "www.googletagmanager.com", DNS_QTYPE_A));
+        assert!(!is_blocked_tracker_query(true, "www.youtube.com", DNS_QTYPE_A));
+    }
 
     fn make_dns_wire_reply(rcode: u8, ttl_secs: u32) -> Vec<u8> {
         let mut pkt = vec![

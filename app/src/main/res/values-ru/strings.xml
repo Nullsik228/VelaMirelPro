@@ -563,4 +563,14 @@
     <string name="trigger_apps">Выбранные приложения</string>
     <string name="trigger_no_settings">На этом устройстве нет такого экрана настроек</string>
     <string name="trigger_notification">Ждёт открытия выбранных приложений</string>
+
+    <string name="limit_header">Лимит трафика и белые списки</string>
+    <string name="saver_title">Экономия зарубежного трафика (50 ГБ)</string>
+    <string name="saver_notice">Убирает скрытые зарубежные запросы, которые тратят лимит</string>
+    <string name="saver_help">С 14 декабря 2026 обсуждается лимит 50 ГБ в месяц на трафик к зарубежным IP в мобильных сетях. Закон ещё не принят, и у операторов пока нет счётчика. Приложение на телефоне не может сделать зарубежный IP российским. Режим блокирует на уровне DNS зарубежную рекламу, аналитику и трекеры, чтобы они не тратили лимит. Полный обход возможен только через российский сервер-посредник.</string>
+    <string name="whitelist_title">Обход белых списков (SNI-маскировка)</string>
+    <string name="whitelist_notice">Обходит только проверку SNI, но не белый список IP</string>
+    <string name="whitelist_help">В режиме белых списков ТСПУ пропускает только российские IP (L3) и проверяет SNI (L7). На телефоне можно обойти только L7: фейковые ClientHello отправляются с разрешёнными российскими SNI (storage.yandex.net, yastatic.net, vk.com, userapi.com, max.ru), а QUIC отключается. Если IP сайта не в белом списке, локальный обход не поможет — нужен российский сервер-посредник.</string>
+    <string name="trigger_no_access">Доступ к истории использования не выдан. Автовключение не работает.</string>
+    <string name="pick_apply_named">Применить: %1$s</string>
 </resources>

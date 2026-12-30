@@ -273,6 +273,19 @@ object VelaDpiProxyController {
         }
     }
 
+    /** Allowlisted Russian SNIs used by the whitelist (L7 SNI) bypass mode. */
+    const val WHITELIST_DECOY_SNIS = "storage.yandex.net, yastatic.net, vk.com, userapi.com, max.ru"
+
+    /**
+     * Decoy SNIs for fake ClientHello packets. A non-empty custom list wins; otherwise the
+     * whitelist bypass mode forces Russian allowlisted names so fake handshakes look local.
+     */
+    fun userDecoySnis(tuning: VelaTuningSettings): String = when {
+        tuning.customSniEnabled && tuning.customSniList.isNotBlank() -> tuning.customSniList
+        tuning.whitelistBypassEnabled -> WHITELIST_DECOY_SNIS
+        else -> ""
+    }
+
     fun effectiveCustomArgs(tuning: VelaTuningSettings, isMobile: Boolean = false): String =
         if (tuning.dpiSplitByNetwork && isMobile) tuning.dpiMobileCustomArgs else tuning.dpiCustomArgs
 
@@ -293,7 +306,7 @@ object VelaDpiProxyController {
     ): Int {
         val cacheSuffix = if (tuning.hostAutolearnEnabled) ";host_cache" else ";no_host_cache"
         val customArgs = effectiveCustomArgs(tuning, isMobile)
-        val userSnis = if (tuning.customSniEnabled) tuning.customSniList else ""
+        val userSnis = userDecoySnis(tuning)
         return when {
             isManualCustomStrategyActive(tuning, isMobile) -> VelaNative.applyDpiUserOverrides(
                 method = "auto$cacheSuffix",

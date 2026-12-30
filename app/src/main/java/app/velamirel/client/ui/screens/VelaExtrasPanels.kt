@@ -18,15 +18,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.velamirel.client.R
 import app.velamirel.client.autopilot.PickCandidate
+import app.velamirel.client.autopilot.PickScore
 import app.velamirel.client.autopilot.VelaMassPicker
 import app.velamirel.client.autopilot.VelaMassPickerLogic
 import app.velamirel.client.dpi.DpiStrategyCatalog
+import app.velamirel.client.dpi.VelaDpiProxyController
 import app.velamirel.client.settings.VelaTuningSettings
 import app.velamirel.client.ui.mirrly.MirrlyActionRow
 import app.velamirel.client.ui.mirrly.MirrlyExpandableEditorRow
 import app.velamirel.client.ui.mirrly.MirrlyGroupCard
 import app.velamirel.client.ui.mirrly.MirrlyGroupHeader
 import app.velamirel.client.ui.mirrly.MirrlyHairlineDivider
+import app.velamirel.client.ui.mirrly.MirrlyInlineHint
 import app.velamirel.client.ui.mirrly.MirrlySwitchRow
 import app.velamirel.client.vpn.VelaAppWatchService
 import kotlinx.coroutines.Dispatchers
@@ -68,51 +71,124 @@ internal fun VelaSniAndPickerPanel(
                 title = stringResource(if (state.running) R.string.pick_cancel else R.string.pick_start),
                 subtitle = when {
                     state.running -> "${state.done}/${state.total} · ${state.current}"
-                    state.failed -> stringResource(R.string.pick_failed)
+                    state.failed -> stringResource(R.string.pick_failed) +
+                        (state.error?.let { " ($it)" } ?: "")
                     else -> stringResource(R.string.pick_help)
                 },
                 onClick = {
                     if (state.running) {
                         VelaMassPicker.cancel()
                     } else {
-                        val templates = DpiStrategyCatalog.BUILT_IN_TEMPLATES
-                            .map { PickCandidate(it.nameRu, it.args) }
-                        val snis = if (tuning.customSniEnabled) {
-                            tuning.customSniList.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                        } else {
-                            emptyList()
+                        val templates = buildList {
+                            DpiStrategyCatalog.BUILT_IN_TEMPLATES.forEach {
+                                add(PickCandidate(it.nameRu, it.args))
+                            }
+                            tuning.savedDpiStrategies.forEach {
+                                add(PickCandidate(it.name, it.args))
+                            }
+                            if (VelaDpiProxyController.isManualCustomStrategyActive(tuning, isMobile)) {
+                                val currentArgs = VelaDpiProxyController.effectiveCustomArgs(tuning, isMobile)
+                                val currentName = VelaDpiProxyController.effectiveStrategyName(tuning, isMobile)
+                                    .ifBlank { "Manual" }
+                                if (currentArgs.isNotBlank()) add(PickCandidate(currentName, currentArgs))
+                            }
+                        }
+                        val snis = buildList {
+                            if (tuning.customSniEnabled) {
+                                addAll(tuning.customSniList.split(',').map { it.trim() }.filter { it.isNotEmpty() })
+                            }
+                            if (tuning.whitelistBypassEnabled) {
+                                addAll(
+                                    VelaDpiProxyController.WHITELIST_DECOY_SNIS
+                                        .split(',').map { it.trim() }.filter { it.isNotEmpty() },
+                                )
+                            }
                         }
                         VelaMassPicker.start(VelaMassPickerLogic.buildCandidates(templates, snis), isMobile)
                     }
                 },
             )
-            state.best?.let { best ->
+            state.top.forEachIndexed { index, score ->
                 MirrlyHairlineDivider()
+                val title = if (index == 0) {
+                    stringResource(R.string.pick_apply)
+                } else {
+                    stringResource(R.string.pick_apply_named, score.candidate.name)
+                }
+                val stability = if (score.stabilityTotal > 0) {
+                    " · ${score.stabilityPassed}/${score.stabilityTotal}"
+                } else {
+                    ""
+                }
                 MirrlyActionRow(
                     iconRes = R.drawable.ic_vela_dpi,
-                    title = stringResource(R.string.pick_apply),
-                    subtitle = "${best.candidate.name}: ${best.passed}/${best.total}, ${best.avgRttMs} ms",
-                    onClick = {
-                        val name = "100: ${best.passed}/${best.total}"
-                        val args = best.candidate.args
-                        onSaveTuning(
-                            if (tuning.dpiSplitByNetwork && isMobile) {
-                                tuning.copy(
-                                    dpiMobileCustomArgs = args,
-                                    dpiMobileManualStrategyActive = true,
-                                    dpiMobileActiveStrategyName = name,
-                                )
-                            } else {
-                                tuning.copy(
-                                    dpiCustomArgs = args,
-                                    dpiManualStrategyActive = true,
-                                    dpiActiveStrategyName = name,
-                                )
-                            },
-                        )
-                    },
+                    title = title,
+                    subtitle = "${score.candidate.name}: ${score.passed}/${score.total}, ${score.avgRttMs} ms$stability",
+                    onClick = { applyPickedStrategy(tuning, isMobile, score, onSaveTuning) },
                 )
             }
+        }
+    }
+}
+
+private fun applyPickedStrategy(
+    tuning: VelaTuningSettings,
+    isMobile: Boolean,
+    score: PickScore,
+    onSaveTuning: (VelaTuningSettings) -> Unit,
+) {
+    val name = "100: ${score.passed}/${score.total}"
+    val args = score.candidate.args
+    onSaveTuning(
+        if (tuning.dpiSplitByNetwork && isMobile) {
+            tuning.copy(
+                dpiMobileCustomArgs = args,
+                dpiMobileManualStrategyActive = true,
+                dpiMobileActiveStrategyName = name,
+            )
+        } else {
+            tuning.copy(
+                dpiCustomArgs = args,
+                dpiManualStrategyActive = true,
+                dpiActiveStrategyName = name,
+            )
+        },
+    )
+}
+
+/**
+ * Foreign traffic limit (50 GB) saver and whitelist (SNI) bypass toggles.
+ *
+ * The 50 GB limit is counted by foreign IP addresses; a local app cannot make a foreign IP count
+ * as Russian, so the saver only removes hidden foreign ad/analytics/tracker requests at DNS level.
+ * Whitelist mode bypasses only the L7 SNI check by using allowlisted Russian decoy SNIs; the L3
+ * IP allowlist needs a relay inside Russia and cannot be bypassed on the phone alone.
+ */
+@Composable
+internal fun VelaLimitBypassPanel(
+    tuning: VelaTuningSettings,
+    onSaveTuning: (VelaTuningSettings) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        MirrlyGroupHeader(title = stringResource(R.string.limit_header))
+        MirrlyGroupCard {
+            MirrlySwitchRow(
+                iconRes = R.drawable.ic_vela_dns,
+                title = stringResource(R.string.saver_title),
+                subtitle = stringResource(R.string.saver_notice),
+                checked = tuning.trafficSaverEnabled,
+                onCheckedChange = { onSaveTuning(tuning.copy(trafficSaverEnabled = it)) },
+            )
+            MirrlyInlineHint(visible = tuning.trafficSaverEnabled, text = stringResource(R.string.saver_help))
+            MirrlyHairlineDivider()
+            MirrlySwitchRow(
+                iconRes = R.drawable.ic_vela_dpi,
+                title = stringResource(R.string.whitelist_title),
+                subtitle = stringResource(R.string.whitelist_notice),
+                checked = tuning.whitelistBypassEnabled,
+                onCheckedChange = { onSaveTuning(tuning.copy(whitelistBypassEnabled = it)) },
+            )
+            MirrlyInlineHint(visible = tuning.whitelistBypassEnabled, text = stringResource(R.string.whitelist_help))
         }
     }
 }
@@ -157,6 +233,7 @@ internal fun VelaAppTriggerPanel(
             )
             if (tuning.vpnTriggerEnabled) {
                 if (!hasAccess) {
+                    MirrlyInlineHint(visible = true, text = stringResource(R.string.trigger_no_access))
                     MirrlyHairlineDivider()
                     MirrlyActionRow(
                         iconRes = R.drawable.ic_vela_settings,

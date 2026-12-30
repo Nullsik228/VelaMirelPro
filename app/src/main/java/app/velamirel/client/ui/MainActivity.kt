@@ -363,6 +363,7 @@ class MainActivity : AppCompatActivity() {
                 onSaveTuning = { next ->
                     val prev = VelaSettingsStore.state.value
                     val saved = VelaSettingsStore.save(this, next)
+                    app.velamirel.client.vpn.VelaAppWatchService.sync(this, saved)
                     val vpnRunningNow = VelaVpnService.isRunning.value
                     val (vpnMobileNow, netKeyNow) = VelaVpnService.currentNetworkContext()
                     val isMobileNow = if (vpnRunningNow) vpnMobileNow else VelaDpiProxyController.isCellularActive(this)
@@ -613,6 +614,8 @@ class MainActivity : AppCompatActivity() {
             next.dpiCustomArgs != prev.dpiCustomArgs ||
             next.customSniEnabled != prev.customSniEnabled ||
             next.customSniList != prev.customSniList ||
+            next.whitelistBypassEnabled != prev.whitelistBypassEnabled ||
+            next.trafficSaverEnabled != prev.trafficSaverEnabled ||
             next.dpiManualStrategyActive != prev.dpiManualStrategyActive ||
             next.dpiActiveStrategyName != prev.dpiActiveStrategyName ||
             next.dpiSplitByNetwork != prev.dpiSplitByNetwork ||
@@ -668,6 +671,8 @@ class MainActivity : AppCompatActivity() {
             next.dpiCustomArgs != prev.dpiCustomArgs ||
             next.customSniEnabled != prev.customSniEnabled ||
             next.customSniList != prev.customSniList ||
+            next.whitelistBypassEnabled != prev.whitelistBypassEnabled ||
+            next.trafficSaverEnabled != prev.trafficSaverEnabled ||
             next.dpiManualStrategyActive != prev.dpiManualStrategyActive ||
             next.dpiActiveStrategyName != prev.dpiActiveStrategyName ||
             next.dpiSplitByNetwork != prev.dpiSplitByNetwork ||

@@ -254,6 +254,7 @@ struct ParsedDohFlags {
     autopilot_warp_fallback: bool,
     force_hybrid_youtube_warp: bool,
     host_autolearn_enabled: bool,
+    block_foreign_trackers: bool,
 }
 
 fn parse_doh_provider_flags(raw_doh: &str) -> ParsedDohFlags {
@@ -273,6 +274,7 @@ fn parse_doh_provider_flags(raw_doh: &str) -> ParsedDohFlags {
         autopilot_warp_fallback: true,
         force_hybrid_youtube_warp: false,
         host_autolearn_enabled: true,
+        block_foreign_trackers: false,
     };
     for raw_tok in parts {
         let tok = raw_tok.trim();
@@ -286,6 +288,7 @@ fn parse_doh_provider_flags(raw_doh: &str) -> ParsedDohFlags {
             "no_ap_warp" => out.autopilot_warp_fallback = false,
             "yt_warp" => out.force_hybrid_youtube_warp = true,
             "no_host_cache" => out.host_autolearn_enabled = false,
+            "save_foreign" => out.block_foreign_trackers = true,
             _ if tok.starts_with("wdns=") => {
                 let v = tok.trim_start_matches("wdns=").trim();
                 if !v.is_empty() {
@@ -355,6 +358,7 @@ unsafe fn build_tun_router_config(
         suppress_aaaa_and_https_svcb: !flags.dual_stack,
         drop_quic_https_svcb: drop_quic_on_443 != 0,
         is_mobile: mobile_flag,
+        block_foreign_trackers: flags.block_foreign_trackers,
         ..vela_dns::SmartDnsConfig::default()
     };
     if dns_config.ai_dot_sni.eq_ignore_ascii_case("d.webshiftvpn.ru") {
@@ -1464,6 +1468,13 @@ mod tests {
     use std::sync::Mutex as StdMutex;
 
     static TEST_TUN_LOCK: StdMutex<()> = StdMutex::new(());
+
+    #[test]
+    fn save_foreign_flag_enables_tracker_block() {
+        assert!(parse_doh_provider_flags("auto;save_foreign").block_foreign_trackers);
+        assert!(!parse_doh_provider_flags("auto").block_foreign_trackers);
+        assert!(!parse_doh_provider_flags("auto;game;dual").block_foreign_trackers);
+    }
 
     #[test]
     fn core_info_json_exposes_verified_tun_dns_and_mss() {

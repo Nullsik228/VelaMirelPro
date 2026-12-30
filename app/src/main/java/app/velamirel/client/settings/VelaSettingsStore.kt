@@ -44,6 +44,8 @@ data class VelaTuningSettings(
     val customSniList: String = "",
     val vpnTriggerEnabled: Boolean = false,
     val vpnTriggerPackages: Set<String> = emptySet(),
+    val trafficSaverEnabled: Boolean = false,
+    val whitelistBypassEnabled: Boolean = false,
     val dpiBufferSize: Int = 16384,
     val dpiMaxConnections: Int = 512,
     val dropQuicOn443: Boolean = true,
@@ -445,6 +447,8 @@ object VelaSettingsStore {
             customSniList = sanitizeSniList(prefs.getString("custom_sni_list", null).orEmpty()),
             vpnTriggerEnabled = prefs.getBoolean("vpn_trigger_enabled", false),
             vpnTriggerPackages = sanitizePackageList(prefs.getStringSet("vpn_trigger_packages", null).orEmpty()),
+            trafficSaverEnabled = prefs.getBoolean("traffic_saver_enabled", false),
+            whitelistBypassEnabled = prefs.getBoolean("whitelist_bypass_enabled", false),
             dpiBufferSize = prefs.getInt(KEY_DPI_BUFFER_SIZE, 16384).coerceIn(4096, 131072),
             dpiMaxConnections = prefs.getInt(KEY_DPI_MAX_CONNS, 512).coerceIn(64, 4096),
             dropQuicOn443 = prefs.getBoolean(KEY_DROP_QUIC_443, true),
@@ -577,6 +581,8 @@ object VelaSettingsStore {
             .putString("custom_sni_list", clean.customSniList)
             .putBoolean("vpn_trigger_enabled", clean.vpnTriggerEnabled)
             .putStringSet("vpn_trigger_packages", clean.vpnTriggerPackages)
+            .putBoolean("traffic_saver_enabled", clean.trafficSaverEnabled)
+            .putBoolean("whitelist_bypass_enabled", clean.whitelistBypassEnabled)
             .putInt(KEY_DPI_BUFFER_SIZE, clean.dpiBufferSize)
             .putInt(KEY_DPI_MAX_CONNS, clean.dpiMaxConnections)
             .putBoolean(KEY_DROP_QUIC_443, clean.dropQuicOn443)
